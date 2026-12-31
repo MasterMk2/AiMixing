@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/** この道具の名前。仮の名前なので、変えるときは package.json の name と bin だけを直せば済むようにしてある。 */
+/** この道具の名前。package.json の name だけで決まる。 */
 export const NAME = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).name;
 
 /** 使う人に見せて終わる失敗。これ以外の例外は、作りの間違いとして扱う。 */

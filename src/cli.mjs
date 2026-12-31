@@ -10,24 +10,32 @@ import { readable, TOOLS, writable } from "./tools/index.mjs";
 
 export { UserError };
 
-const HELP = `AI の道具で行った会話を、別の道具で続けられるようにします。
+/** 貼ればそのまま動く形の、この道具の呼び出し方。 */
+const self = () => `node "${process.argv[1]}"`;
 
-  ${NAME} list codex                    このフォルダで行った Codex の会話を並べる
-  ${NAME} copy codex claude latest      いちばん新しい会話を、Claude Code で続けられるようにする
-  ${NAME} copy codex claude <会話のID>
+const help = () => `AI の道具で行った会話を、別の道具で続けられるようにします。
+
+  ${self()} list codex --all
+      Codex の会話を、全部のフォルダから並べる（--all がなければ、今いるフォルダだけ）
+  ${self()} copy codex claude latest --dry-run
+      今いるフォルダのいちばん新しい会話を、書かずに確かめる
+  ${self()} copy codex claude latest
+      その会話を、Claude Code で続けられるようにする
+
+latest の代わりに、list に出た会話の ID も使えます。
 
 読める道具: ${readable.join("、")}
 書ける道具: ${writable.join("、")}
 
 copy の指定
   --dry-run          書かずに、何が取り込まれるかだけを見る
-  --last <回数>      最後の何回分のやりとりだけにする
-  --cwd <フォルダ>   別のフォルダの会話として置く
-  --tool-chars <数>  道具の入力と結果を、1つ何字までにするか（既定 4000）
+  --last 回数        最後の何回分のやりとりだけにする
+  --cwd フォルダ     別のフォルダの会話として置く
+  --tool-chars 数    道具の入力と結果を、1つ何字までにするか（既定 4000）
 
 list の指定
   --all              全部のフォルダの会話を並べる
-  --limit <数>       何件まで出すか（既定 10）`;
+  --limit 数         何件まで出すか（既定 10）`;
 
 // ---------------------------------------------------------------- 取り込みの控え
 
@@ -55,7 +63,7 @@ function list(tool, { all, limit }) {
   const here = process.cwd();
   const rows = [];
   for (const { id, updatedAt } of TOOLS[tool].list({ cwd: all ? undefined : here })) {
-    const { events, cwd } = load(tool, id);
+    const { events, cwd, notes } = load(tool, id);
     const first = events.find((event) => event.kind === "user");
     if (!first) continue;
     rows.push([
@@ -63,6 +71,7 @@ function list(tool, { all, limit }) {
       `  ${updatedAt.toLocaleString("ja-JP")}  発言 ${count(events, "user")}`,
       ...(all ? [`  ${printable(cwd)}`] : []),
       `  ${printable(redact(first.text)).slice(0, 70)}`,
+      ...notes.map((note) => `  ※ ${printable(note)}`),
     ].join("\n"));
     if (rows.length >= limit) break;
   }
@@ -141,10 +150,10 @@ export function main(argv) {
       },
     });
   } catch (error) {
-    throw new UserError(`${error.message}\n\n${HELP}`);
+    throw new UserError(`${error.message}\n\n${help()}`);
   }
   const { values, positionals: [command, ...names] } = parsed;
-  if (values.help || !command) return HELP;
+  if (values.help || !command) return help();
   if (command === "list" && names.length === 1) {
     return list(known(names[0], readable, "読める"), { all: values.all, limit: positive(values, "limit", 10) });
   }
@@ -156,5 +165,5 @@ export function main(argv) {
       dryRun: values["dry-run"],
     });
   }
-  throw new UserError(HELP);
+  throw new UserError(help());
 }

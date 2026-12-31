@@ -48,7 +48,7 @@ export function run(box, args, { cwd = box.work, node = [] } = {}) {
 export function imported(box, args, options) {
   const { code, out, err } = run(box, ["copy", "codex", "claude", ...args], options);
   if (code !== 0) throw new Error(err || out);
-  const session = /--resume (\S+)/.exec(out)[1];
+  const session = /続ける: claude --resume (\S+)/.exec(out)[1];
   const projects = path.join(box.claude, "projects");
   const project = fs.readdirSync(projects).find((dir) => fs.existsSync(path.join(projects, dir, `${session}.jsonl`)));
   const file = path.join(projects, project, `${session}.jsonl`);

@@ -1,11 +1,11 @@
 {
-  "name": "aimixing",
+  "name": "agentcontact",
   "version": "0.1.0",
   "description": "AI の道具で行った会話を、別の道具で続けられるようにする",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "bin": { "aimixing": "bin/cli.mjs" },
+  "bin": { "agentcontact": "bin/cli.mjs" },
   "engines": { "node": ">=22.15" },
   "scripts": {
     "test": "node --test test/*.test.mjs",

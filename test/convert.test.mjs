@@ -5,7 +5,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { plainPath } from "../src/common.mjs";
 import { folderName } from "../src/tools/claude.mjs";
-import { ID, call, contents, imported, item, reply, result, rollout, run, sandbox, user } from "./helpers.mjs";
+import { CLI, ID, call, contents, imported, item, reply, result, rollout, run, sandbox, user } from "./helpers.mjs";
 
 /** Claude の API が受け付ける並びになっているか。 */
 function assertAcceptable(lines) {
@@ -212,6 +212,31 @@ test("間違った指定は、書かずに断る", (t) => {
     assert.ok(err && !/at file:/.test(err), err);
   }
   assert.deepEqual([...fs.readdirSync(box.claude), ...fs.readdirSync(box.own)], []);
+});
+
+test("Claude Code から Codex に取り込まれた会話は、そう知らせる", (t) => {
+  const box = sandbox(t);
+  const original = path.join(box.root, ".claude", "projects", "x", `${ID(50)}.jsonl`);
+  fs.mkdirSync(path.dirname(original), { recursive: true });
+  fs.writeFileSync(original, "{}\n");
+  rollout(box, { n: 1, records: [user("a"), reply("b")] });
+  rollout(box, { n: 2, records: [user("a"), reply("[external_agent_tool_call: Bash]\ncommand: ls\n[/external_agent_tool_call]")] });
+  rollout(box, { n: 3, records: [user("a"), reply("ふつうの会話")] });
+  fs.writeFileSync(path.join(box.codex, "external_agent_session_imports.json"), JSON.stringify({ records: [{ source_path: original, imported_thread_id: ID(1) }] }));
+  const { out, lines } = imported(box, [ID(1)]);
+  assert.match(out, new RegExp(`もともと Claude Code で行われ.*claude --resume ${ID(50)} で開けます`));
+  assert.match(lines[0].message.content, /もともと Claude Code で行われ/);
+  assert.match(imported(box, [ID(2)]).out, /もともと別の道具で行われ/);
+  assert.ok(!/もともと/.test(imported(box, [ID(3)]).out));
+  assert.equal(run(box, ["list", "codex"]).out.match(/※ .*もともと/g).length, 2);
+  fs.rmSync(original);
+  assert.match(run(box, ["copy", "codex", "claude", ID(1), "--last", "1", "--dry-run"]).out, /元の会話のファイルは、もうありません/);
+});
+
+test("使い方は、書き換えずに貼れる形で出す", (t) => {
+  const { out } = run(sandbox(t), []);
+  assert.ok(out.includes(`node "${CLI}" list codex --all`));
+  assert.ok(!/[<>]/.test(out));
 });
 
 test("本人が書いた、目印に似た文章は残す", (t) => {

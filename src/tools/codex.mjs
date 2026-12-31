@@ -213,6 +213,28 @@ function toEvents(records) {
   return { events, skipped };
 }
 
+/**
+ * Codex には、Claude Code などの会話を取り込む機能がある。取り込まれた会話は、道具の動きも
+ * assistant の発言の文章になっているので、Codex で行った会話と見分けて伝える。
+ */
+function importedFrom(id, events) {
+  let source;
+  try {
+    const { records } = JSON.parse(fs.readFileSync(path.join(home(), "external_agent_session_imports.json"), "utf8"));
+    source = records.find((record) => record.imported_thread_id === id)?.source_path;
+  } catch {
+    // 取り込みをしたことがなければ、この控えはない
+  }
+  const marked = events.some((event) => event.kind === "assistant" && /^\[external_agent_tool_(call|result)\b/m.test(event.text));
+  if (!source && !marked) return [];
+  const session = new RegExp(`[\\\\/]\\.claude[\\\\/].*[\\\\/](${UUID})\\.jsonl$`).exec(source ?? "")?.[1];
+  if (!session) return ["この会話は、もともと別の道具で行われ、あとから Codex に取り込まれたものです。"];
+  return [
+    "この会話は、もともと Claude Code で行われ、あとから Codex に取り込まれたものです。" +
+      (fs.existsSync(plainPath(source)) ? `元の会話も残っていて、claude --resume ${session} で開けます。` : "元の会話のファイルは、もうありません。"),
+  ];
+}
+
 // ---------------------------------------------------------------- 外から使うもの
 
 /** 本人が始めた会話か。Codex が裏で動かした下請けや見張りの会話は、一覧に出さない。 */
@@ -243,6 +265,7 @@ export function load(id) {
   const source = files.find((f) => f.id === id || f.own === id);
   if (!source) throw new UserError(`Codex の会話が見つかりません: ${id}`);
   const { header, records, notes, revision } = readRecords(source, files);
+  const { events, skipped } = toEvents(records);
   return {
     tool: "codex",
     id: source.id,
@@ -250,7 +273,8 @@ export function load(id) {
     cwd: plainPath(header.cwd),
     branch: typeof header.git?.branch === "string" ? header.git.branch : "",
     startedAt: String(header.timestamp ?? ""),
-    notes,
-    ...toEvents(records),
+    events,
+    skipped,
+    notes: [...notes, ...importedFrom(source.id, events)],
   };
 }
